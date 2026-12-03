@@ -50,6 +50,10 @@ class CartItem(models.Model):
 
 
 class Order(models.Model):
+    class Fulfillment(models.TextChoices):
+        DELIVERY = "delivery", "Доставка"
+        PICKUP = "pickup", "Самовывоз"
+
     class Status(models.TextChoices):
         CREATED = "created", "Создан"
         PAID = "paid", "Оплачен"
@@ -58,7 +62,8 @@ class Order(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders", verbose_name="покупатель")
     status = models.CharField("статус", max_length=16, choices=Status.choices, default=Status.CREATED, db_index=True)
-    delivery_address = models.CharField("адрес доставки", max_length=300)
+    fulfillment = models.CharField("способ получения", max_length=8, choices=Fulfillment.choices, default=Fulfillment.DELIVERY)
+    delivery_address = models.CharField("адрес доставки", max_length=300, blank=True)
     total = models.DecimalField("сумма", max_digits=12, decimal_places=2, default=0)
     created_at = models.DateTimeField("создан", auto_now_add=True, db_index=True)
     paid_at = models.DateTimeField("оплачен", null=True, blank=True, db_index=True)
@@ -113,6 +118,10 @@ class PaymentAttempt(models.Model):
         verbose_name = "попытка оплаты"
         verbose_name_plural = "попытки оплаты"
         ordering = ("-created_at",)
+
+    @property
+    def number(self):
+        return f"PAY-{self.pk:08d}"
 
     def __str__(self):
         return f"{self.order.number}: {self.get_status_display()}"

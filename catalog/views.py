@@ -90,7 +90,7 @@ def product_detail(request, slug):
 def wishlist(request):
     if request.user.is_store_admin:
         return redirect("staff:product_list")
-    items = Wishlist.objects.filter(user=request.user).select_related("product__category", "product__manufacturer")
+    items = Wishlist.objects.filter(user=request.user, product__is_active=True).select_related("product__category", "product__manufacturer")
     return render(request, "catalog/wishlist.html", {"items": items})
 
 

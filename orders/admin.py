@@ -19,10 +19,10 @@ class PaymentAttemptInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("number", "user", "status", "total", "created_at")
-    list_filter = ("status", "created_at")
+    list_display = ("number", "user", "status", "fulfillment", "total", "created_at")
+    list_filter = ("status", "fulfillment", "created_at")
     search_fields = ("user__username", "user__email", "delivery_address")
-    readonly_fields = ("user", "status", "total", "delivery_address", "created_at", "paid_at", "delivered_at", "cancelled_at", "restocked_at")
+    readonly_fields = ("user", "status", "total", "fulfillment", "delivery_address", "created_at", "paid_at", "delivered_at", "cancelled_at", "restocked_at")
     inlines = (OrderItemInline, PaymentAttemptInline)
 
 

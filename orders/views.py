@@ -1,14 +1,16 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponseNotAllowed
+from django.db.models import Exists, OuterRef
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from catalog.models import Product
 
 from .forms import CheckoutForm, PaymentForm
-from .models import CartItem, Order
+from .models import CartItem, Order, PaymentAttempt
+from .receipts import receipt_filename, receipt_pdf
 from .services import StockError, add_to_cart, cancel_order, create_order, get_cart, process_payment
 
 
@@ -85,7 +87,7 @@ def checkout(request):
     form = CheckoutForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            order = create_order(request.user, form.cleaned_data["delivery_address"])
+            order = create_order(request.user, form.cleaned_data["delivery_address"], fulfillment=form.cleaned_data["fulfillment"])
             return redirect("orders:payment", pk=order.pk)
         except StockError as exc:
             messages.error(request, exc.messages[0])
@@ -100,10 +102,18 @@ def payment(request, pk):
     order = get_object_or_404(Order.objects.prefetch_related("items"), pk=pk, user=request.user)
     if order.status != Order.Status.CREATED:
         return redirect("orders:detail", pk=order.pk)
-    form = PaymentForm(request.POST or None)
+    if request.method == "POST":
+        form = PaymentForm(request.POST)
+    elif PaymentAttempt.objects.filter(
+        order__user=request.user, status=PaymentAttempt.Status.SUCCESS, card_last4="4242",
+    ).exists():
+        form = PaymentForm.with_demo_card()
+    else:
+        form = PaymentForm()
     if request.method == "POST" and form.is_valid():
         attempt = process_payment(order, form.cleaned_data["card_number"])
         if attempt.status == attempt.Status.SUCCESS:
+            request.session[f"download_receipt_{order.pk}"] = True
             messages.success(request, "Тестовая оплата прошла успешно.")
             return redirect("orders:detail", pk=order.pk)
         messages.error(request, "Банк отклонил тестовую операцию. Попробуйте карту 4242 4242 4242 4242.")
@@ -114,14 +124,33 @@ def payment(request, pk):
 def order_history(request):
     if request.user.is_store_admin:
         return redirect("staff:order_list")
-    orders = Order.objects.filter(user=request.user).prefetch_related("items")
+    successful_payments = PaymentAttempt.objects.filter(order_id=OuterRef("pk"), status=PaymentAttempt.Status.SUCCESS)
+    orders = Order.objects.filter(user=request.user).prefetch_related("items").annotate(has_receipt=Exists(successful_payments))
     return render(request, "orders/history.html", {"orders": orders})
 
 
 @login_required
 def order_detail(request, pk):
     order = get_object_or_404(Order.objects.prefetch_related("items__product", "payment_attempts"), pk=pk, user=request.user)
-    return render(request, "orders/detail.html", {"order": order})
+    receipt_payment = next((attempt for attempt in order.payment_attempts.all() if attempt.status == PaymentAttempt.Status.SUCCESS), None)
+    auto_download_receipt = request.session.pop(f"download_receipt_{order.pk}", False)
+    return render(request, "orders/detail.html", {
+        "order": order,
+        "receipt_payment": receipt_payment,
+        "auto_download_receipt": auto_download_receipt,
+    })
+
+
+@login_required
+def order_receipt(request, pk):
+    order = get_object_or_404(Order.objects.prefetch_related("items"), pk=pk, user=request.user)
+    attempt = order.payment_attempts.filter(status=PaymentAttempt.Status.SUCCESS).order_by("-created_at", "-pk").first()
+    if attempt is None:
+        raise Http404
+    response = HttpResponse(receipt_pdf(order, attempt), content_type="application/pdf")
+    response.headers["Content-Disposition"] = f'attachment; filename="{receipt_filename(order)}"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required

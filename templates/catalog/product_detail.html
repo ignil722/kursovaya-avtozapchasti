@@ -16,8 +16,8 @@
           {% if user.is_store_admin %}
             <a class="btn btn-outline-secondary btn-lg" href="{% url 'staff:product_edit' product.pk %}"><i class="bi bi-pencil-square"></i> Редактировать</a>
           {% elif user.is_authenticated %}
-            <form method="post" action="{% url 'catalog:toggle_wishlist' product.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-outline-secondary btn-lg" aria-label="Избранное"><i class="bi {% if is_favorite %}bi-heart-fill text-primary{% else %}bi-heart{% endif %}"></i></button></form>
-            <form method="post" action="{% url 'orders:cart_add' product.pk %}">{% csrf_token %}<button class="btn btn-primary btn-lg" {% if not product.stock %}disabled{% endif %}><i class="bi bi-cart-plus"></i> В корзину</button></form>
+            <form method="post" action="{% url 'catalog:toggle_wishlist' product.pk %}" data-shop-action="favorite">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-outline-secondary btn-lg" aria-label="Избранное" aria-pressed="{{ is_favorite|yesno:'true,false' }}"><i class="bi {% if is_favorite %}bi-heart-fill text-primary{% else %}bi-heart{% endif %}"></i></button></form>
+            <form method="post" action="{% url 'orders:cart_add' product.pk %}" data-shop-action="cart">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-primary btn-lg" {% if not product.stock %}disabled{% endif %}><i class="bi bi-cart-plus"></i> В корзину</button></form>
           {% else %}<a class="btn btn-primary btn-lg" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Войти для покупки</a>{% endif %}
         </div>
       </div>

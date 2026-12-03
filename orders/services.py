@@ -8,6 +8,7 @@ from django.utils import timezone
 from catalog.models import Product, StockMovement
 
 from .models import Cart, CartItem, Order, OrderItem, PaymentAttempt
+from .signals import send_payment_receipt
 
 
 class StockError(ValidationError):
@@ -37,7 +38,7 @@ def add_to_cart(user, product, quantity=1):
 
 
 @transaction.atomic
-def create_order(user, delivery_address):
+def create_order(user, delivery_address, *, fulfillment=Order.Fulfillment.DELIVERY):
     cart = Cart.objects.select_for_update().filter(user=user).first()
     if not cart:
         raise ValidationError("Корзина пуста.")
@@ -45,7 +46,11 @@ def create_order(user, delivery_address):
     if not cart_items:
         raise ValidationError("Корзина пуста.")
     products = {product.pk: product for product in Product.objects.select_for_update().filter(pk__in=[item.product_id for item in cart_items]).order_by("pk")}
-    order = Order.objects.create(user=user, delivery_address=delivery_address, total=0)
+    order = Order.objects.create(
+        user=user, fulfillment=fulfillment,
+        delivery_address=delivery_address if fulfillment == Order.Fulfillment.DELIVERY else "",
+        total=0,
+    )
     total = Decimal("0.00")
     order_items = []
     movements = []
@@ -84,6 +89,7 @@ def process_payment(order, card_number):
         order.status = Order.Status.PAID
         order.paid_at = timezone.now()
         order.save(update_fields=("status", "paid_at"))
+        transaction.on_commit(lambda: send_payment_receipt(attempt.pk), robust=True)
     return attempt
 
 
