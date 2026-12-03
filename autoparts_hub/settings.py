@@ -70,7 +70,10 @@ TEMPLATES = [
 WSGI_APPLICATION = "autoparts_hub.wsgi.application"
 ASGI_APPLICATION = "autoparts_hub.asgi.application"
 
-database_url = os.environ.get("DATABASE_URL")
+demo_hostname = "kursovaya-avtozapchasti.onrender.com"
+demo_sqlite_default = "1" if render_hostname == demo_hostname else "0"
+demo_sqlite = os.environ.get("DEMO_SQLITE", demo_sqlite_default) == "1"
+database_url = None if demo_sqlite else os.environ.get("DATABASE_URL")
 if database_url:
     DATABASES = {"default": dj_database_url.parse(database_url, conn_max_age=600, conn_health_checks=True)}
 else:

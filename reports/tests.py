@@ -2,13 +2,14 @@ from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
+from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
 from accounts.models import User
-from catalog.models import Category, Manufacturer, Product, StockMovement
+from catalog.models import Category, Manufacturer, Product, StockMovement, Wishlist
 from orders.services import add_to_cart, create_order, process_payment
 
 from .services import build_report, report_to_pdf, report_to_xlsx
@@ -44,6 +45,33 @@ class ReportTests(TestCase):
         report = build_report(timezone.localdate() - timedelta(days=5), timezone.localdate(), (timezone.localdate() - timedelta(days=2)))
         row = next(item for item in report["stock_rows"] if item.pk == self.sold.pk)
         self.assertEqual(row.as_of_stock, 10)
+
+    def test_archiving_product_keeps_historical_stock(self):
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        StockMovement.objects.filter(product=self.unpopular).update(created_at=timezone.now() - timedelta(days=2))
+        Wishlist.objects.create(user=self.buyer, product=self.unpopular)
+
+        self.client.force_login(self.admin)
+        endpoint = reverse("staff:product_delete", args=[self.unpopular.pk])
+        self.assertContains(self.client.get(endpoint), "Снять товар с продажи?")
+        self.unpopular.refresh_from_db()
+        self.assertTrue(self.unpopular.is_active)
+        self.assertRedirects(self.client.post(endpoint), reverse("staff:product_list"))
+
+        self.unpopular.refresh_from_db()
+        self.assertFalse(self.unpopular.is_active)
+        self.assertEqual(self.unpopular.stock_movements.count(), 1)
+        report = build_report(yesterday, today, yesterday)
+        archived = next(product for product in report["stock_rows"] if product.pk == self.unpopular.pk)
+        self.assertEqual(archived.as_of_stock, 4)
+        self.assertNotIn(self.unpopular, report["unpopular_products"])
+        with self.assertRaises(ProtectedError):
+            self.unpopular.delete()
+
+        self.client.force_login(self.buyer)
+        self.assertNotContains(self.client.get(reverse("catalog:list")), self.unpopular.name)
+        self.assertNotContains(self.client.get(reverse("catalog:wishlist")), self.unpopular.name)
 
     def test_excel_and_pdf_exports_are_valid(self):
         today = timezone.localdate()

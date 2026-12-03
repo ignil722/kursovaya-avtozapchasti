@@ -1,8 +1,13 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from .models import Product, StockMovement
+
+
+def archive_products(products):
+    return products.filter(is_active=True).update(is_active=False, updated_at=timezone.now())
 
 
 @transaction.atomic

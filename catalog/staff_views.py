@@ -9,7 +9,7 @@ from accounts.decorators import staff_required
 
 from .forms import CategoryForm, FeedbackReplyForm, ManufacturerForm, ProductForm, StockAdjustmentForm
 from .models import Category, Manufacturer, Product, ProductQuestion, ProductReview, StockMovement
-from .services import adjust_stock
+from .services import adjust_stock, archive_products
 
 
 @staff_required
@@ -79,7 +79,16 @@ def product_form(request, pk=None):
 
 @staff_required
 def product_delete(request, pk):
-    return _delete_entity(request, get_object_or_404(Product, pk=pk), "staff:product_list", "товар")
+    product = get_object_or_404(Product, pk=pk)
+    if request.method == "POST":
+        archive_products(Product.objects.filter(pk=product.pk))
+        messages.success(request, "Товар снят с продажи. История остатков и заказов сохранена.")
+        return redirect("staff:product_list")
+    return render(request, "staff/confirm_delete.html", {
+        "object": product,
+        "cancel_url": "staff:product_list",
+        "archive_product": True,
+    })
 
 
 @staff_required

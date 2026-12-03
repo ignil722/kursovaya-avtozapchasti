@@ -2,7 +2,7 @@ import os
 from datetime import timedelta
 from decimal import Decimal
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from accounts.models import User
@@ -17,7 +17,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         admin_username = os.environ.get("DEMO_ADMIN_USERNAME", "admin")
         admin_email = os.environ.get("DEMO_ADMIN_EMAIL", "admin@autoparts.local")
-        admin_password = os.environ.get("DEMO_ADMIN_PASSWORD", "Admin123!")
+        configured_password = os.environ.get("DEMO_ADMIN_PASSWORD")
+        if os.environ.get("RENDER") == "true" and not configured_password:
+            raise CommandError("Set DEMO_ADMIN_PASSWORD before seeding a Render deployment.")
+        admin_password = configured_password or "Admin123!"
         admin = User.objects.filter(is_superuser=True).order_by("pk").first()
         admin_created = admin is None
         if admin is None:
@@ -30,7 +33,7 @@ class Command(BaseCommand):
                 admin.is_staff = True
                 admin.role = User.Role.ADMIN
                 changed_fields.extend(("is_staff", "role"))
-            if os.environ.get("DEMO_ADMIN_PASSWORD"):
+            if configured_password:
                 admin.set_password(admin_password)
                 changed_fields.append("password")
             if changed_fields:

@@ -2,6 +2,7 @@ from datetime import datetime, time
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.db.models import DecimalField, IntegerField, Q, Sum
@@ -132,19 +133,15 @@ def report_to_pdf(data):
     title_style = ParagraphStyle("RuTitle", parent=styles["Title"], fontName="PTSans-Bold", fontSize=18, leading=22, textColor=colors.HexColor("#213943"), alignment=TA_CENTER)
     heading_style = ParagraphStyle("RuHeading", parent=styles["Heading2"], fontName="PTSans-Bold", fontSize=13, leading=16, textColor=colors.HexColor("#213943"), spaceAfter=7)
     body_style = ParagraphStyle("RuBody", parent=styles["BodyText"], fontName="PTSans", fontSize=8, leading=10)
-
-    def paragraph(value):
-        return Paragraph(str(value), body_style)
+    header_style = ParagraphStyle("RuTableHeader", parent=body_style, fontName="PTSans-Bold", textColor=colors.white)
 
     def add_table(story, heading, headers, rows, widths):
         story.extend((Paragraph(heading, heading_style),))
-        table = Table([[paragraph(value) for value in headers]] + [[paragraph(value) for value in row] for row in rows], colWidths=widths, repeatRows=1)
+        header_cells = [Paragraph(escape(str(value)), header_style) for value in headers]
+        body_cells = [[Paragraph(escape(str(value)), body_style) for value in row] for row in rows]
+        table = Table([header_cells, *body_cells], colWidths=widths, repeatRows=1)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#324F5E")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "PTSans-Bold"),
-            ("FONTNAME", (0, 1), (-1, -1), "PTSans"),
-            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
             ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D9D4C8")),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F7F4ED")]),

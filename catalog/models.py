@@ -106,7 +106,7 @@ class StockMovement(models.Model):
         ORDER = "order", "Резерв по заказу"
         CANCELLATION = "cancellation", "Возврат при отмене"
 
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="stock_movements", verbose_name="товар")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="stock_movements", verbose_name="товар")
     delta = models.IntegerField("изменение")
     reason = models.CharField("причина", max_length=20, choices=Reason.choices)
     order = models.ForeignKey("orders.Order", on_delete=models.SET_NULL, null=True, blank=True, related_name="stock_movements", verbose_name="заказ")

@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import Category, Manufacturer, Product, ProductQuestion, ProductReview, StockMovement, Wishlist
+from .services import archive_products
 
 
 @admin.register(Category)
@@ -23,6 +24,15 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ("category", "manufacturer", "is_active")
     search_fields = ("name", "sku", "manufacturer__name")
     readonly_fields = ("stock", "created_at", "updated_at")
+    actions = ("archive_selected",)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(permissions=["change"], description="Снять выбранные товары с продажи")
+    def archive_selected(self, request, queryset):
+        count = archive_products(queryset)
+        self.message_user(request, f"Снято с продажи: {count}. История остатков и заказов сохранена.")
 
 
 @admin.register(StockMovement)
